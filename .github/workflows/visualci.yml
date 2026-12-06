@@ -1,0 +1,34 @@
+name: VisualCI
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@1.92.0
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/cache@v4
+        with:
+          path: tests/downloads
+          key: test-downloads-${{ hashFiles('tests/manifest_*.json') }}
+          restore-keys: test-downloads-
+      - name: Render every test page
+        # HAYRO_CI=1 compares exactly and doesn't fail on changed pages; --store keeps every rendered page.
+        run: HAYRO_CI=1 cargo test --release --locked -p hayro-tests -- --store
+      - name: Collect the raster pages
+        run: |
+          find tests/store -maxdepth 2 | head
+          mkdir -p visualci-pages
+          cd tests/store
+          find . -name '*.png' | while read -r f; do cp "$f" "../../visualci-pages/$(echo "${f#./}" | sed 's#/#--#g')"; done
+          ls ../../visualci-pages | wc -l
+      - uses: DocSpring/visualci/clients/github-action@v0.2.33
+        with:
+          token: ${{ secrets.VISUALCI_TOKEN }}
+          upload: visualci-pages
